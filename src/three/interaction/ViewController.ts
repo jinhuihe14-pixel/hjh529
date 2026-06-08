@@ -1,11 +1,13 @@
 import * as THREE from 'three'
-import type { CameraViewPreset, InspectionRoute, Position3D } from '@/types'
+import type { CameraViewPreset, InspectionRoute, Position3D, FavoriteView } from '@/types'
 import { SceneEngine } from '../core/SceneEngine'
 import { useSceneStore } from '@/store/scene'
+import { useSchemeStore } from '@/store/scheme'
 
 export class ViewController {
   private engine: SceneEngine
   private store: ReturnType<typeof useSceneStore>
+  private schemeStore: ReturnType<typeof useSchemeStore>
   private viewPresets: CameraViewPreset[] = []
   private inspectionRoutes: InspectionRoute[] = []
   private isOnRoute: boolean = false
@@ -15,9 +17,13 @@ export class ViewController {
   private routeSpeed: number = 50
   private onRouteComplete?: () => void
 
+  private defaultPosition: Position3D = { x: 180, y: 150, z: 180 }
+  private defaultTarget: Position3D = { x: 0, y: 10, z: 0 }
+
   constructor(engine: SceneEngine) {
     this.engine = engine
     this.store = useSceneStore()
+    this.schemeStore = useSchemeStore()
     this.initializeViewPresets()
     this.initializeInspectionRoutes()
   }
@@ -299,5 +305,52 @@ export class ViewController {
 
   getZoom(): number {
     return this.engine.camera.position.distanceTo(this.engine.cameraController.getTarget())
+  }
+
+  setDefaultView(position: Position3D, target: Position3D): void {
+    this.defaultPosition = { ...position }
+    this.defaultTarget = { ...target }
+  }
+
+  resetToDefault(duration: number = 1.5): void {
+    this.engine.flyTo(this.defaultPosition, this.defaultTarget, duration)
+  }
+
+  getCurrentView(): { position: Position3D; target: Position3D; fov: number } {
+    const cameraPos = this.engine.camera.position
+    const target = this.engine.cameraController.getTarget()
+    return {
+      position: { x: cameraPos.x, y: cameraPos.y, z: cameraPos.z },
+      target: { x: target.x, y: target.y, z: target.z },
+      fov: this.engine.camera.fov
+    }
+  }
+
+  saveCurrentViewAsFavorite(name: string): FavoriteView {
+    const { position, target, fov } = this.getCurrentView()
+    return this.schemeStore.addFavoriteView(name, position, target, fov)
+  }
+
+  goToFavoriteView(viewId: string, duration: number = 1.5): boolean {
+    const view = this.schemeStore.getFavoriteViewById(viewId)
+    if (!view) return false
+
+    this.engine.flyTo(view.position, view.target, duration)
+    if (view.fov !== undefined) {
+      this.engine.setFov(view.fov)
+    }
+    return true
+  }
+
+  deleteFavoriteView(viewId: string): boolean {
+    return this.schemeStore.removeFavoriteView(viewId)
+  }
+
+  renameFavoriteView(viewId: string, newName: string): boolean {
+    return this.schemeStore.renameFavoriteView(viewId, newName)
+  }
+
+  getFavoriteViews(): FavoriteView[] {
+    return this.schemeStore.sortedFavoriteViews
   }
 }

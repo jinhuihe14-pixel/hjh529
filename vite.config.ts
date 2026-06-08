@@ -10,9 +10,13 @@ export default defineConfig({
     }
   },
   server: {
-    host: '0.0.0.0',
-    port: 5173,
-    open: true
+    host: 'localhost',
+    port: 10529,
+    open: false
+  },
+  preview: {
+    host: 'localhost',
+    port: 10529
   },
   build: {
     target: 'es2015',

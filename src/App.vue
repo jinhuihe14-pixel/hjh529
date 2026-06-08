@@ -6,6 +6,21 @@
     
     <TopBar />
     
+    <AssetPanel
+      @addAsset="handleAddAsset"
+      @applyStyle="handleApplyStyle"
+    />
+    
+    <SchemePanel
+      @switchScheme="handleSwitchScheme"
+      @createScheme="handleCreateScheme"
+      @saveCurrent="handleSaveCurrentScheme"
+      @renameScheme="handleRenameScheme"
+      @deleteScheme="handleDeleteScheme"
+      @duplicateScheme="handleDuplicateScheme"
+      @setTemplate="handleSetTemplate"
+    />
+    
     <LayerPanel 
       @toggleLayer="handleToggleLayer"
       @focusWorkshop="handleFocusWorkshop"
@@ -21,6 +36,10 @@
       @screenshot="handleScreenshot"
       @selection="handleSelectionMode"
       @reset="handleResetView"
+      @saveFavorite="handleSaveFavoriteView"
+      @goFavorite="handleGoFavoriteView"
+      @deleteFavorite="handleDeleteFavoriteView"
+      @export="handleShowExportDialog"
     />
     
     <DeviceInfoPanel 
@@ -33,6 +52,13 @@
     />
     
     <AlarmPanel @selectAlarm="handleSelectAlarm" />
+    
+    <ExportDialog
+      :visible="showExportDialog"
+      @close="showExportDialog = false"
+      @export="handleExportImage"
+      @update:config="handleUpdateExportConfig"
+    />
     
     <div class="bottom-bar">
       <div class="stats-info">
@@ -64,6 +90,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, reactive } from 'vue'
 import { useSceneStore } from '@/store/scene'
+import { useSchemeStore } from '@/store/scheme'
 import { SceneEngine } from '@/three/core/SceneEngine'
 import { SceneBuilder } from '@/three/factory/SceneBuilder'
 import { ViewController } from '@/three/interaction/ViewController'
@@ -71,21 +98,29 @@ import { SelectionTool } from '@/three/interaction/SelectionTool'
 import { PipelineTopologyManager } from '@/three/pipeline/PipelineTopology'
 import { DataSimulator } from '@/data/DataSimulator'
 import { offlineCache } from '@/utils/offlineCache'
+import { ExportManager } from '@/three/utils/ExportManager'
+import { stylePackManager } from '@/assets/StylePackManager'
 
 import TopBar from './components/TopBar.vue'
 import LoadingScreen from './components/LoadingScreen.vue'
+import AssetPanel from './components/AssetPanel.vue'
+import SchemePanel from './components/SchemePanel.vue'
 import LayerPanel from './components/LayerPanel.vue'
 import ControlPanel from './components/ControlPanel.vue'
 import DeviceInfoPanel from './components/DeviceInfoPanel.vue'
 import AlarmPanel from './components/AlarmPanel.vue'
+import ExportDialog from './components/ExportDialog.vue'
+import type { ExportConfig, AssetModel } from '@/types'
 
 const store = useSceneStore()
+const schemeStore = useSchemeStore()
 
 const sceneContainer = ref<HTMLElement | null>(null)
 const sceneLoaded = ref(false)
 const loadingProgress = ref(0)
 const showFirstPersonHint = ref(false)
 const selectionMode = ref(false)
+const showExportDialog = ref(false)
 
 const stats = reactive({
   objects: 0,
@@ -99,6 +134,7 @@ let viewController: ViewController | null = null
 let selectionTool: SelectionTool | null = null
 let topologyManager: PipelineTopologyManager | null = null
 let dataSimulator: DataSimulator | null = null
+let exportManager: ExportManager | null = null
 
 const selectedDevice = computed(() => store.selectedDevice)
 
@@ -112,6 +148,11 @@ async function initScene() {
   viewController = new ViewController(sceneEngine)
   selectionTool = new SelectionTool(sceneEngine)
   topologyManager = new PipelineTopologyManager(sceneBuilder)
+  exportManager = new ExportManager(
+    sceneEngine.renderer,
+    sceneEngine.scene,
+    sceneEngine.camera
+  )
 
   await offlineCache.open()
   
@@ -134,6 +175,8 @@ async function initScene() {
 
   sceneLoaded.value = true
   store.setSceneLoaded(true)
+  
+  schemeStore.initialize()
 
   startFpsMonitoring()
 }
@@ -291,8 +334,80 @@ function handleSelectionMode() {
 
 function handleResetView() {
   if (viewController) {
-    viewController.resetView()
+    viewController.resetToDefault()
   }
+}
+
+function handleSaveFavoriteView() {
+  if (viewController) {
+    const name = `视角 ${schemeStore.favoriteViews.length + 1}`
+    viewController.saveCurrentViewAsFavorite(name)
+  }
+}
+
+function handleGoFavoriteView(viewId: string) {
+  if (viewController) {
+    viewController.goToFavoriteView(viewId)
+  }
+}
+
+function handleDeleteFavoriteView(viewId: string) {
+  schemeStore.removeFavoriteView(viewId)
+}
+
+function handleShowExportDialog() {
+  showExportDialog.value = true
+}
+
+function handleUpdateExportConfig(config: Partial<ExportConfig>) {
+  schemeStore.setExportConfig(config)
+}
+
+function handleExportImage() {
+  if (exportManager) {
+    try {
+      exportManager.downloadImage(schemeStore.exportConfig)
+      showExportDialog.value = false
+    } catch (error) {
+      console.error('导出失败:', error)
+    }
+  }
+}
+
+function handleAddAsset(asset: AssetModel) {
+  console.log('添加素材:', asset)
+}
+
+function handleApplyStyle(stylePackId: string) {
+  console.log('应用风格:', stylePackId)
+}
+
+function handleSwitchScheme(schemeId: string) {
+  schemeStore.switchScheme(schemeId)
+}
+
+function handleCreateScheme(name: string) {
+  schemeStore.createScheme(name)
+}
+
+function handleSaveCurrentScheme() {
+  schemeStore.saveCurrentScheme()
+}
+
+function handleRenameScheme(schemeId: string, newName: string) {
+  schemeStore.renameScheme(schemeId, newName)
+}
+
+function handleDeleteScheme(schemeId: string) {
+  schemeStore.deleteScheme(schemeId)
+}
+
+function handleDuplicateScheme(schemeId: string) {
+  schemeStore.duplicateScheme(schemeId)
+}
+
+function handleSetTemplate(schemeId: string, isTemplate: boolean) {
+  schemeStore.setAsTemplate(schemeId, isTemplate)
 }
 
 function handleCloseDevicePanel() {
